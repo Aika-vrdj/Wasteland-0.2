@@ -29,7 +29,7 @@ const RARITY_CHIP_COLOR: Record<Rarity, string> = {
 const getRarityColor = (rarity: string) => {
   switch (rarity) {
     case 'legendary':
-      return 'text-legendary border-legendary';
+      return 'text-gold border-gold';
     case 'rare':
       return 'text-signal border-signal';
     case 'uncommon':
