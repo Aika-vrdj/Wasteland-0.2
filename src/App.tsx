@@ -9,6 +9,7 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { AdBanner } from './components/AdBanner';
 import { Auth } from './components/Auth';
 import { UserSetupModal } from './components/UserSetupModal'; // <-- IMPORTANTE: Crea este archivo con el código anterior
+import { TeaserBanner } from './components/TeaserBanner';
 import { supabase } from './lib/supabase';
 import { Collectible, InventoryItem, PlayerStats } from './types';
 
@@ -261,11 +262,19 @@ export default function App() {
   };
 
   if (!session) {
-    return <Auth />;
+    return (
+      <>
+        <div className="px-4 pt-4 max-w-3xl mx-auto"><TeaserBanner /></div>
+        <Auth />
+      </>
+    );
   }
 
   return (
     <div className="min-h-screen bg-void p-6">
+      <div className="max-w-7xl mx-auto">
+        <TeaserBanner />
+      </div>
       {/* --- EL POPUP DE IDENTIFICACIÓN --- */}
       <UserSetupModal 
         isOpen={showSetup} 

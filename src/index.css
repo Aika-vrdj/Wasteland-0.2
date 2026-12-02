@@ -4,6 +4,27 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Launch teaser banner */
+.rw-teaser { position: relative; display: flex; align-items: flex-start; justify-content: center; gap: 12px; padding: 10px 40px 10px 16px;
+  margin: 0 auto; max-width: 56rem; text-align: center; background: linear-gradient(180deg, #221b17, #1B1613); border: 1px solid rgba(232, 178, 61, 0.45);
+  border-radius: 4px; box-shadow: 0 0 14px rgba(200, 30, 58, 0.25); animation: rwTeaserGlow 3.2s ease-in-out infinite; }
+.rw-teaser:not(.rw-teaser-float) { margin-bottom: 16px; }
+.rw-teaser-float { position: fixed; top: 8px; left: 8px; right: 8px; z-index: 40; }
+.rw-teaser-main { min-width: 0; }
+.rw-teaser-title { margin: 0; font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 1.15rem; letter-spacing: .04em; color: #E8B23D; }
+.rw-teaser-date { margin: 0; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: #D97A34; }
+.rw-teaser-count { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: #8A8378; }
+.rw-teaser-count b { margin-right: 4px; font-family: 'Rajdhani', sans-serif; font-size: 1.4rem; color: #C9C2B8; }
+.rw-teaser-local { margin: 4px 0 0; font-size: .65rem; color: #8A8378; }
+.rw-teaser-link { display: inline-block; margin-top: 2px; color: #C9C2B8; text-decoration: underline; }
+.rw-teaser-link:hover { color: #D97A34; }
+.rw-teaser-x { position: absolute; top: 4px; right: 6px; width: 28px; height: 28px; line-height: 1; font-size: 22px; color: #8A8378; background: none; border: 0; cursor: pointer; }
+.rw-teaser-x:hover { color: #C81E3A; }
+.rw-teaser-x:focus-visible, .rw-teaser-link:focus-visible { outline: 2px solid #E8B23D; outline-offset: 2px; }
+@keyframes rwTeaserGlow { 0%, 100% { box-shadow: 0 0 10px rgba(200, 30, 58, 0.2); } 50% { box-shadow: 0 0 18px rgba(232, 178, 61, 0.35); } }
+@media (prefers-reduced-motion: reduce) { .rw-teaser { animation: none; } }
+@media (max-width: 480px) { .rw-teaser-title { font-size: 1rem; } }
+
 html {
   font-size: 115%; /* scales all Tailwind text-* (rem-based) sizes up together */
 }
