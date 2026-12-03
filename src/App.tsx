@@ -1,43 +1,123 @@
-import React, { useEffect, useState } from 'react';
-import { Coins, Terminal } from 'lucide-react';
-import { Inventory } from './components/Inventory';
-import { CodeRedemption } from './components/CodeRedemption';
-import { GachaSystem } from './components/GachaSystem';
-import { LevelProgress } from './components/LevelProgress';
-import { AccountLinks } from './components/AccountLinks';
-import { LeaderboardModal } from './components/LeaderboardModal';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { SectorMap } from './components/SectorMap';
+import { StashPanel } from './components/StashPanel';
+import { ExchangePanel } from './components/ExchangePanel';
+import { LeaderboardPanel } from './components/LeaderboardPanel';
+import { GameHeader } from './components/GameHeader';
+import { GameTabs, TabId, isTabId } from './components/GameTabs';
+import { AccountDrawer } from './components/AccountDrawer';
 import { AdBanner } from './components/AdBanner';
 import { Auth } from './components/Auth';
-import { UserSetupModal } from './components/UserSetupModal'; // <-- IMPORTANTE: Crea este archivo con el código anterior
+import { WastelandWorld, nudgeWorld } from './components/WastelandWorld';
+import { UserSetupModal } from './components/UserSetupModal';
+import { LaunchEvents } from './components/LaunchEvents';
 import { supabase } from './lib/supabase';
+import { mergeInventory } from './lib/inventory';
 import { Collectible, InventoryItem, PlayerStats } from './types';
 
+// Camera nudge per tab (camera units, ~1 = 5% of viewport width; +x looks right, -y looks up).
+// MAP rests, STASH drifts right, EXCHANGE drifts left, LEADERBOARD tilts gently up/back.
+const TAB_NUDGE: Record<TabId, [number, number]> = {
+  map: [0, 0],
+  stash: [1.2, 0],
+  exchange: [-1.2, 0],
+  leaderboard: [0, -0.8],
+};
+
+function readInitialTab(): TabId {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get('tab');
+    if (isTabId(t)) return t;
+    // Coming back from Kick's OAuth screen: land on the tab the link flow started from.
+    if (params.get('code') && params.get('state')) {
+      const r = sessionStorage.getItem('rw_return_tab');
+      if (isTabId(r)) return r;
+    }
+  } catch {
+    // storage / URL access can fail in odd embeds; fall through to the default tab
+  }
+  return 'map';
+}
+
+function tabQuery(tab: TabId): string {
+  return tab === 'map' ? '' : `?tab=${tab}`;
+}
+
 export default function App() {
-  const [session, setSession] = useState(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const [rebelPoints, setRebelPoints] = useState(100);
+  const [playerLoaded, setPlayerLoaded] = useState(false); // header/exchange show "—" until the player row has loaded once
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [lastSignIn, setLastSignIn] = useState<string | null>(null);
   const [discordId, setDiscordId] = useState<string | null>(null);
   const [discordUsername, setDiscordUsername] = useState<string | null>(null);
   const [kickId, setKickId] = useState<string | null>(null);
   const [kickUsername, setKickUsername] = useState<string | null>(null);
-  const [showLeaderboard, setShowLeaderboard] = useState(false);
-  
-  // --- NUEVOS ESTADOS PARA EL PERFIL ---
+
+  // --- ESTADOS PARA EL PERFIL ---
   const [showSetup, setShowSetup] = useState(false);
   const [fullPlayerData, setFullPlayerData] = useState<any>(null);
-  
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  // --- TABS (selected tab lives in ?tab= so it survives a reload) ---
+  const [tab, setTab] = useState<TabId>(readInitialTab);
+  const [visited, setVisited] = useState<Set<TabId>>(() => new Set<TabId>(['map', 'stash']));
+  const tabRef = useRef<TabId>(tab);
+  tabRef.current = tab;
+
   const [stats, setStats] = useState<PlayerStats>({
     level: 1,
     xp: 0,
     xpNeeded: 100
   });
 
+  const selectTab = useCallback((next: TabId) => {
+    setTab(next);
+    setVisited(v => (v.has(next) ? v : new Set<TabId>(v).add(next)));
+  }, []);
+
+  // A deep-linked tab (e.g. ?tab=leaderboard) has to be mounted too.
+  useEffect(() => {
+    setVisited(v => (v.has(tab) ? v : new Set<TabId>(v).add(tab)));
+    try { sessionStorage.removeItem('rw_return_tab'); } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (tab === 'map') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', tab);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }, [tab]);
+
+  useEffect(() => {
+    const [dx, dy] = session ? TAB_NUDGE[tab] : TAB_NUDGE.map;
+    nudgeWorld(dx, dy);
+  }, [tab, session]);
+
+  // Logged out: forget the previous account's numbers so a second login never flashes them.
+  useEffect(() => {
+    if (session) return;
+    setPlayerLoaded(false);
+    setRebelPoints(100);
+    setStats({ level: 1, xp: 0, xpNeeded: 100 });
+    setInventory([]);
+    setDiscordId(null);
+    setDiscordUsername(null);
+    setKickId(null);
+    setKickUsername(null);
+    setFullPlayerData(null);
+  }, [session]);
+
   const handleSignOut = async () => {
     const { error } = await supabase.auth.signOut();
     if (error) {
       console.error('Error signing out:', error.message);
     } else {
+      setAccountOpen(false);
       setSession(null);
       console.log('Signed out successfully');
     }
@@ -50,7 +130,8 @@ export default function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
       setSession(session);
     });
 
@@ -71,6 +152,7 @@ export default function App() {
       if (playerData) {
         setFullPlayerData(playerData); // Guardamos todo para el modal
         setRebelPoints(playerData.rebel_points);
+        setPlayerLoaded(true);
         setStats({
           level: playerData.level,
           xp: playerData.xp,
@@ -89,37 +171,57 @@ export default function App() {
         }
       }
 
-      const { data: inventoryData } = await supabase
-        .from('player_inventory')
-        .select(`
-          quantity,
-          acquired_at,
-          collectible:collectible_id (
-            id,
-            name,
-            description,
-            image_url,
-            rarity,
-            type
-          )
-        `)
-        .eq('player_id', session.user.id);
-
-      if (inventoryData) {
-        const items = inventoryData.map(item => ({
-          collectible: item.collectible,
-          quantity: item.quantity,
-          acquiredAt: new Date(item.acquired_at)
-        }));
-        setInventory(items);
-      }
+      await loadInventory();
     } catch (error) {
       console.error('Error loading player data:', error);
     }
   };
 
+  const loadInventory = async () => {
+    if (!session?.user?.id) return;
+    const { data: inventoryData, error: inventoryError } = await supabase
+      .from('player_inventory')
+      .select(`
+        quantity,
+        acquired_at,
+        collectible:collectible_id (
+          id,
+          name,
+          description,
+          image_url,
+          rarity,
+          type
+        )
+      `)
+      .eq('player_id', session.user.id);
+
+    if (inventoryError) {
+      // Keep whatever is on screen (including optimistic values); nothing scary for the player.
+      console.error('Error loading inventory:', inventoryError.message);
+      return;
+    }
+
+    if (inventoryData) {
+      const items = inventoryData.map((item: any) => ({
+        collectible: item.collectible,
+        quantity: item.quantity,
+        acquiredAt: new Date(item.acquired_at)
+      }));
+      // The live DB has some duplicate (player_id, collectible_id) rows: merge them here so
+      // local state only ever holds one entry per collectible.
+      setInventory(mergeInventory(items));
+    }
+  };
+
+  const touchedSignIn = useRef(false);
   useEffect(() => {
-    loadPlayerData();
+    loadPlayerData().then(() => {
+      // Once per page load, after the player row (and its old last_sign_in) has been read.
+      // The function only exists after a DB migration: errors are ignored silently.
+      if (!session?.user?.id || touchedSignIn.current) return;
+      touchedSignIn.current = true;
+      supabase.rpc('wasteland_touch_last_sign_in').then(() => undefined, () => undefined);
+    });
   }, [session]);
 
   // If the browser just came back from a Discord linkIdentity() redirect,
@@ -162,8 +264,8 @@ export default function App() {
     sessionStorage.removeItem('kick_pkce_verifier');
 
     // Always strip the OAuth params from the URL, success or not, so a
-    // refresh doesn't replay a used code.
-    window.history.replaceState({}, '', window.location.pathname);
+    // refresh doesn't replay a used code. (The selected tab is kept.)
+    window.history.replaceState({}, '', window.location.pathname + tabQuery(tabRef.current));
 
     if (state !== expectedState || !verifier) {
       console.error('Kick OAuth state mismatch — ignoring callback');
@@ -206,159 +308,208 @@ export default function App() {
     new_level?: number;
     new_xp?: number;
   }) => {
-    if (!result.success || !result.item) return;
+    if (!result.success) return;
 
-    setRebelPoints(result.new_rebel_points!);
-    setStats(current => ({
-      level: result.new_level!,
-      xp: result.new_xp!,
-      xpNeeded: result.new_level! * 100
-    }));
+    // Only apply values that really are numbers. If anything is missing (or the roll came back
+    // without an item), re-read the player row and inventory from the server instead of guessing.
+    const { new_rebel_points: rp, new_level: level, new_xp: xp } = result;
+    const item = result.item;
+    let incomplete = !item;
 
-    setInventory(current => {
-      const existing = current.find(i => i.collectible.id === result.item!.id);
-      if (existing) {
-        return current.map(i =>
-          i.collectible.id === result.item!.id
-            ? { ...i, quantity: i.quantity + 1 }
-            : i
-        );
-      }
-      return [...current, {
-        collectible: result.item!,
-        quantity: 1,
-        acquiredAt: new Date()
-      }];
-    });
+    if (typeof rp === 'number') setRebelPoints(rp);
+    else incomplete = true;
+
+    if (typeof level === 'number' && typeof xp === 'number') {
+      setStats({ level, xp, xpNeeded: level * 100 });
+    } else {
+      incomplete = true;
+    }
+
+    if (item) {
+      setInventory(current => {
+        const existing = current.find(i => i.collectible.id === item.id);
+        if (existing) {
+          return current.map(i =>
+            i.collectible.id === item.id
+              ? { ...i, quantity: i.quantity + 1 }
+              : i
+          );
+        }
+        return [...current, {
+          collectible: item,
+          quantity: 1,
+          acquiredAt: new Date()
+        }];
+      });
+    }
+
+    // loadPlayerData() also reloads the inventory (it ends with loadInventory()).
+    if (incomplete) loadPlayerData().catch(err => console.error('Error refreshing after roll:', err));
   };
 
   // sell_collectible() already validated ownership and looked up the real
   // payout server-side. This just reflects the result.
+  // remaining_quantity is NOT trusted for the stack: the RPCs touch one arbitrary row when the DB
+  // holds duplicate (player, collectible) rows, so the inventory is re-fetched and merged instead.
   const handleSellResult = (collectibleId: string, result: {
     success: boolean;
     error?: string;
     rp_gained?: number;
     new_rebel_points?: number;
     remaining_quantity?: number;
+    units_sold?: number;
   }) => {
     if (!result.success) {
       console.error('Error selling item:', result.error);
       return;
     }
 
-    setRebelPoints(result.new_rebel_points!);
+    if (typeof result.new_rebel_points === 'number' && Number.isFinite(result.new_rebel_points)) {
+      setRebelPoints(result.new_rebel_points);
+    } else {
+      loadPlayerData().catch(err => console.error('Error refreshing after sell:', err));
+    }
 
-    setInventory(current => {
-      if (!result.remaining_quantity) {
-        return current.filter(i => i.collectible.id !== collectibleId);
-      }
-      return current.map(i =>
-        i.collectible.id === collectibleId
-          ? { ...i, quantity: result.remaining_quantity! }
-          : i
+    // Optimistic delta (qty - units_sold, stack removed at <= 0), then reconcile with a re-fetch.
+    const sold = result.units_sold ?? 0;
+    if (sold > 0) {
+      setInventory(current =>
+        current.flatMap(i => {
+          if (i.collectible.id !== collectibleId) return [i];
+          const q = i.quantity - sold;
+          return q > 0 ? [{ ...i, quantity: q }] : [];
+        })
       );
-    });
+    }
+    loadInventory().catch(err => console.error('Error reloading inventory:', err));
   };
 
-  if (!session) {
-    return <Auth />;
+  // wasteland_sell_all_extras(): the server did the selling; just reflect RP and re-fetch the stash.
+  const handleSellExtrasResult = (newRebelPoints: number) => {
+    setRebelPoints(newRebelPoints);
+    loadInventory().catch(err => console.error('Error reloading inventory:', err));
+  };
+
+  const closeAccount = useCallback(() => setAccountOpen(false), []);
+
+  if (recovering) {
+    return (
+      <>
+        <WastelandWorld />
+        <Auth key="reset" initialMode="reset-password" onDone={() => setRecovering(false)} />
+      </>
+    );
   }
 
+  if (!session) {
+    return (
+      <>
+        <WastelandWorld />
+        <Auth />
+      </>
+    );
+  }
+
+  const panelProps = (id: TabId) => ({
+    id: `g-panel-${id}`,
+    role: 'tabpanel' as const,
+    'aria-labelledby': `g-tab-${id}`,
+    tabIndex: -1,
+    hidden: tab !== id,
+    className: 'g-panelwrap',
+  });
+
+  // WastelandWorld is always the first child, so React keeps it mounted across login/logout
   return (
-    <div className="min-h-screen bg-void p-6">
-      {/* --- EL POPUP DE IDENTIFICACIÓN --- */}
-      <UserSetupModal 
-        isOpen={showSetup} 
-        onClose={() => setShowSetup(false)} 
+    <>
+    <WastelandWorld />
+    <div className="g-ui">
+      {/* --- EL POPUP DE IDENTIFICACIÓN ---
+          key: remount whenever it opens (or the stored codename changes) so the field starts from the current username */}
+      <UserSetupModal
+        key={showSetup ? `open-${fullPlayerData?.username ?? ''}` : 'closed'}
+        isOpen={showSetup}
+        onClose={() => setShowSetup(false)}
         initialData={fullPlayerData}
         onUpdate={loadPlayerData} // Recargamos datos al guardar
       />
 
-      <div className="max-w-7xl mx-auto space-y-6">
-        <div className="scav-panel scav-rivets p-6 relative overflow-hidden">
-          <div
-            className="absolute inset-0 pointer-events-none opacity-60"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(90deg, transparent, transparent 38px, rgba(232,178,61,0.06) 38px, rgba(232,178,61,0.06) 40px)'
-            }}
+      {/* Launch raid report, then the launch gift. Silent when the RPCs are missing; waits for the codename popup. */}
+      <LaunchEvents
+        playerId={session?.user?.id ?? null}
+        loaded={playerLoaded && !showSetup}
+        onGoMap={() => selectTab('map')}
+        onInventoryChange={() => { void loadInventory(); }}
+      />
+
+      <GameHeader
+        rebelPoints={rebelPoints}
+        stats={stats}
+        username={fullPlayerData?.username ?? null}
+        accountOpen={accountOpen}
+        loaded={playerLoaded}
+        onOpenAccount={() => setAccountOpen(true)}
+      />
+
+      <main>
+        <GameTabs tab={tab} onChange={selectTab} exchangeLocked={!(kickId && discordId)} />
+
+        <div {...panelProps('map')}>
+          {/* Stage 3b sector map (server-decided, sweeps through wasteland_sweep). GachaSystem.tsx is kept but no longer mounted. */}
+          <SectorMap
+            rebelPoints={rebelPoints}
+            onRollResult={handleGachaRollResult}
+            onSweepUncertain={() => { void loadPlayerData(); }}
+            active={tab === 'map'}
           />
-          <div className="relative">
-            <p className="text-xs tracking-widest text-rust mb-1">SCAVENGER OUTPOST </p>
-            <h1 className="text-3xl text-ash">
-              REBEL <span className="text-ember">WASTE</span>LAND
-            </h1>
-            <p className="text-center text-sm text-ash-dim mt-3">
-              by Aika Ioka, version 2.0 —{' '}
-              <a href="https://aikavrdj.com" target="_blank" rel="noopener noreferrer" className="text-ash underline hover:text-rust">
-                aikavrdj.com
-              </a>
-              {' | '}
-              <a href="https://aikavrdj.com/pages/donate" target="_blank" rel="noopener noreferrer" className="text-ash underline hover:text-rust">
-                donate
-              </a>
-            </p>
-          </div>
         </div>
 
-        <div className="flex justify-between items-center mb-4">
-          <div className="flex flex-col">
-            {lastSignIn && (
-              <p className="text-ash-dim text-sm">
-                Last Sign-in: {new Date(lastSignIn).toLocaleDateString()}
-              </p>
-            )}
-            {/* BOTÓN PARA ABRIR EL PERFIL MANUALMENTE */}
-            <button 
-              onClick={() => setShowSetup(true)}
-              className="text-left text-xs text-ash-dim/50 hover:text-ash uppercase tracking-widest mt-1"
-            >
-              [ EDIT_PROFILE_TERMINAL ]
-            </button>
-          </div>
-
-          <div className="flex items-center">
-            <button
-              onClick={handleSignOut}
-              className="text-ash hover:text-rust underline decoration-dotted transition"
-            >
-              Sign Out
-            </button>
-            <button
-              onClick={() => setShowLeaderboard(true)}
-              className="text-ash hover:text-rust underline decoration-dotted transition ml-4"
-            >
-              Leaderboard
-            </button>
-          </div>
+        <div {...panelProps('stash')}>
+          <StashPanel items={inventory} onSellResult={handleSellResult} onSellExtrasResult={handleSellExtrasResult} active={tab === 'stash'} />
         </div>
 
-        <p className="text-center text-sm text-ash">
-          Join our <a
-            href="https://discord.com/invite/uqkvuMDTkf" 
-            className="text-ash underline hover:text-rust"
-          >
-            discord community
-          </a> for codes.
-        </p>
-
-        <AdBanner />
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <CodeRedemption onRedeem={handleCodeRedeem} />
-          <LevelProgress stats={stats} />
+        <div {...panelProps('exchange')}>
+          {visited.has('exchange') && (
+            <ExchangePanel
+              kickId={kickId}
+              kickUsername={kickUsername}
+              discordId={discordId}
+              rebelPoints={rebelPoints}
+              playerLoaded={playerLoaded}
+              inventory={inventory}
+              active={tab === 'exchange'}
+              onRpChange={setRebelPoints}
+              onRefresh={() => { void loadPlayerData(); }}
+              onOpenAccount={() => setAccountOpen(true)}
+            />
+          )}
         </div>
-        <AccountLinks
-          discordId={discordId}
-          discordUsername={discordUsername}
-          kickId={kickId}
-          kickUsername={kickUsername}
-        />
-        <GachaSystem rebelPoints={rebelPoints} onRollResult={handleGachaRollResult} />
-        <Inventory items={inventory} onSellResult={handleSellResult} />
-      </div>
 
-      {showLeaderboard && <LeaderboardModal onClose={() => setShowLeaderboard(false)} />}
+        <div {...panelProps('leaderboard')}>
+          {visited.has('leaderboard') && (
+            <LeaderboardPanel active={tab === 'leaderboard'} playerId={session.user?.id ?? null} />
+          )}
+        </div>
+
+        <div className="g-adwrap">
+          <AdBanner />
+        </div>
+      </main>
+
+      <AccountDrawer
+        open={accountOpen}
+        onClose={closeAccount}
+        username={fullPlayerData?.username ?? null}
+        lastSignIn={lastSignIn}
+        discordId={discordId}
+        discordUsername={discordUsername}
+        kickId={kickId}
+        kickUsername={kickUsername}
+        onEditProfile={() => { setAccountOpen(false); setShowSetup(true); }}
+        onRedeem={handleCodeRedeem}
+        onSignOut={handleSignOut}
+      />
     </div>
+    </>
   );
 }

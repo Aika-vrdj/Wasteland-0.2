@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Sparkles, Coins } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { sfx } from '../lib/sfx';
+import { ROLL_COST } from '../lib/economy';
 import { Collectible } from '../types';
 import { ParticleBurst } from './ParticleBurst';
 import { RedeemCodeModal } from './RedeemCodeModal';
@@ -21,7 +22,6 @@ interface GachaSystemProps {
   onRollResult: (result: GachaRollResult) => void;
 }
 
-const ROLL_COST = 10; // display only — the real cost is enforced by perform_gacha_roll() in Postgres
 
 const RARITY_COLOR: Record<string, string> = {
   common: '#8A8378',
@@ -84,17 +84,18 @@ export function GachaSystem({ rebelPoints, onRollResult }: GachaSystemProps) {
   const rarityColor = pulledItem ? RARITY_COLOR[pulledItem.rarity] : RARITY_COLOR.common;
 
   return (
-    <div className="terminal-border bg-void p-6 rounded">
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <Sparkles className="text-ash" />
-          <h2 className="text-2xl text-ash">SCRAPTRAK&trade; MK. II</h2>
-        </div>
-        <div className="flex items-center gap-2">
-          <Coins className="text-gold" />
+    <section className="g-panel" aria-label="SCRAPTRAK sweep">
+      <div className="g-phead">
+        <span className="flex items-center gap-2">
+          <Sparkles size={18} className="text-gold" />
+          SCRAPTRAK&trade; MK. II
+        </span>
+        <span className="flex items-center gap-2" style={{ fontFamily: 'var(--g-mono)', fontSize: 13, letterSpacing: '.08em' }}>
+          <Coins size={16} className="text-gold" />
           <span className="font-semibold text-gold">{rebelPoints} RP</span>
-        </div>
+        </span>
       </div>
+      <div className="g-scrap">
       <p className="text-xs text-ash-dim mb-4">batteries not included. hope not guaranteed.</p>
 
       <div className="flex items-center gap-3 mb-4">
@@ -109,12 +110,13 @@ export function GachaSystem({ rebelPoints, onRollResult }: GachaSystemProps) {
 
       {/* Reveal window — shows the last pull, with a rarity-colored particle burst */}
       <div
-        className="relative overflow-hidden rounded border mb-6 flex items-center justify-center text-center"
+        className="g-reveal"
         style={{
-          minHeight: 140,
-          borderColor: pulledItem ? rarityColor : '#1f2937',
-          background: '#0a0a0a'
+          borderColor: pulledItem ? rarityColor : '#2A2320',
+          boxShadow: pulledItem ? `0 0 18px ${rarityColor}55` : undefined
         }}
+        role="status"
+        aria-live="polite"
       >
         <ParticleBurst trigger={burstTrigger} color={rarityColor} />
         {!pulledItem && (
@@ -139,7 +141,7 @@ export function GachaSystem({ rebelPoints, onRollResult }: GachaSystemProps) {
               <button
                 onClick={() => setShowCodeModal(true)}
                 onMouseEnter={() => sfx.hover()}
-                className="mt-1 terminal-button px-4 py-1.5 rounded text-sm"
+                className="mt-1 g-btn px-4 py-1.5 rounded text-sm"
               >
                 Claim code
               </button>
@@ -152,7 +154,8 @@ export function GachaSystem({ rebelPoints, onRollResult }: GachaSystemProps) {
         onClick={handleRoll}
         onMouseEnter={() => sfx.hover()}
         disabled={rebelPoints < ROLL_COST || isRolling}
-        className="terminal-button px-6 py-3 rounded flex items-center gap-2 mx-auto"
+        className="g-btn px-6 py-3 rounded flex items-center gap-2 mx-auto"
+        style={{ fontSize: 18 }}
       >
         <Sparkles size={20} />
         {isRolling ? 'Sweeping...' : 'Sweep for junk'}
@@ -170,6 +173,7 @@ export function GachaSystem({ rebelPoints, onRollResult }: GachaSystemProps) {
           onClose={() => setShowCodeModal(false)}
         />
       )}
-    </div>
+      </div>
+    </section>
   );
 }

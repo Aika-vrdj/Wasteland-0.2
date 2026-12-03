@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
-import { Lock, Mail, User, ArrowRight } from 'lucide-react';
+import { Lock, Mail, ArrowRight } from 'lucide-react';
 import { FaDiscord } from 'react-icons/fa'; // Import Discord icon
 import { supabase } from '../lib/supabase';
+import { devLoginEnabled, getDevLoginCreds } from '../lib/devLogin';
 
-type AuthMode = 'login' | 'register' | 'forgot-password' | 'reset-password';
+type AuthMode = 'login' | 'email-login' | 'forgot-password' | 'reset-password';
 
-export function Auth() {
-  const [mode, setMode] = useState<AuthMode>('login');
+export function Auth({ initialMode, onDone }: { initialMode?: AuthMode; onDone?: () => void } = {}) {
+  const [mode, setMode] = useState<AuthMode>(initialMode ?? 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [username, setUsername] = useState(''); // <-- NUEVO ESTADO
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -21,7 +21,7 @@ export function Auth() {
 
     try {
       switch (mode) {
-        case 'login':
+        case 'email-login':
           const { error: loginError } = await supabase.auth.signInWithPassword({
             email,
             password,
@@ -29,31 +29,9 @@ export function Auth() {
           if (loginError) throw loginError;
           break;
 
-        case 'register':
-          if (password !== confirmPassword) {
-            setError('Passwords do not match');
-            return;
-          }
-          if (!username.trim()) {
-            setError('Codename is required for new Rebels');
-            return;
-          }
-          const { error: registerError } = await supabase.auth.signUp({
-            email,
-            password,
-            options: {
-              data: {
-                username: username, // <-- GUARDAMOS EL USERNAME EN LA METADATA
-              }
-            }
-          });
-          if (registerError) throw registerError;
-          setMessage('Registration successful! Please check your email to verify your account.');
-          break;
-
         case 'forgot-password':
           const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-            redirectTo: window.location.origin + '/reset-password',
+            redirectTo: window.location.origin + '/',
           });
           if (resetError) throw resetError;
           setMessage('Password reset instructions have been sent to your email.');
@@ -69,8 +47,10 @@ export function Auth() {
           });
           if (updateError) throw updateError;
           setMessage('Password has been reset successfully!');
+          // show the message for 2 s, then drop into the game (no full reload, so the world keeps running)
           setTimeout(() => {
-            window.location.href = '/';
+            if (onDone) onDone();
+            else window.location.href = '/';
           }, 2000);
           break;
       }
@@ -79,10 +59,25 @@ export function Auth() {
     }
   };
 
+  // Local test only; the success path is the same as normal login (auth state listener picks up the session).
+  const handleDevLogin = async () => {
+    if (!import.meta.env.DEV) return;
+    const creds = getDevLoginCreds();
+    if (!creds) return;
+    setError(null);
+    setMessage(null);
+    try {
+      const { error: devError } = await supabase.auth.signInWithPassword(creds);
+      if (devError) throw devError;
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-void flex flex-col items-center justify-center p-4 text-ash">
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 text-ash">
       {/* Header Section */}
-      <header className="text-center mb-8">
+      <header className="text-center mb-8 bg-void/75 rounded-lg p-4">
         <pre className="font-mono text-sm leading-tight text-ash">
 {`
           ██╗    ██╗ █████╗ ███████╗████████╗███████╗██╗      █████╗ ███╗   ██╗██████╗ 
@@ -114,49 +109,59 @@ export function Auth() {
         <div className="flex items-center gap-2 mb-8">
           <Lock className="text-ash" />
           <h1 className="text-2xl font-bold text-ash">
-            {mode === 'login' && 'Access Terminal'}
-            {mode === 'register' && 'New User Registration'}
+            {(mode === 'login' || mode === 'email-login') && 'Access Terminal'}
             {mode === 'forgot-password' && 'Password Recovery'}
             {mode === 'reset-password' && 'Reset Access Code'}
           </h1>
         </div>
 
+        {mode === 'login' && (
+          <div className="space-y-4">
+            {error && (
+              <div className="text-ember text-sm py-2 border-l-2 border-ember pl-2 bg-ember/10">
+                ERROR: {error}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={async () => {
+                setError(null);
+                const { error } = await supabase.auth.signInWithOAuth({ provider: 'discord' });
+                if (error) setError(error.message);
+              }}
+              className="w-full px-4 py-2 bg-[#5865F2]/10 border border-[#5865F2] rounded text-[#5865F2] hover:bg-[#5865F2]/20 flex items-center justify-center gap-2 transition-all font-bold"
+            >
+              <FaDiscord size={20} />
+              Log in with Discord
+            </button>
+          </div>
+        )}
+
+        {mode !== 'login' && (
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* NUEVO: Campo de Username (Solo visible en registro) */}
-          {mode === 'register' && (
+          {mode === 'email-login' && (
+            <p className="text-ash/60 text-xs">
+              After signing in, link your Discord from your account page.
+            </p>
+          )}
+
+          {mode !== 'reset-password' && (
             <div>
               <label className="block text-ash mb-2">
                 <div className="flex items-center gap-2">
-                  <User size={16} />
-                  <span>Codename</span>
+                  <Mail size={16} />
+                  <span>Email Address</span>
                 </div>
               </label>
               <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-4 py-2 bg-void border border-ash-dim/60 rounded text-ash focus:outline-none focus:border-gold focus:shadow-[0_0_10px_rgba(217,122,52,0.35)] transition-all"
-                placeholder="Enter your rebel name"
                 required
               />
             </div>
           )}
-
-          <div>
-            <label className="block text-ash mb-2">
-              <div className="flex items-center gap-2">
-                <Mail size={16} />
-                <span>Email Address</span>
-              </div>
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-2 bg-void border border-ash-dim/60 rounded text-ash focus:outline-none focus:border-gold focus:shadow-[0_0_10px_rgba(217,122,52,0.35)] transition-all"
-              required
-            />
-          </div>
 
           {mode !== 'forgot-password' && (
             <div>
@@ -176,7 +181,7 @@ export function Auth() {
             </div>
           )}
 
-          {(mode === 'register' || mode === 'reset-password') && (
+          {mode === 'reset-password' && (
             <div>
               <label className="block text-ash mb-2">
                 <div className="flex items-center gap-2">
@@ -211,47 +216,54 @@ export function Auth() {
             className="w-full px-4 py-2 bg-ember/10 border border-ash rounded text-ash hover:bg-ember/20 flex items-center justify-center gap-2 transition-all font-bold tracking-wider"
           >
             <ArrowRight size={16} />
-            {mode === 'login' && 'ACCESS SYSTEM'}
-            {mode === 'register' && 'INITIALIZE ACCOUNT'}
+            {mode === 'email-login' && 'ACCESS SYSTEM'}
             {mode === 'forgot-password' && 'SEND RECOVERY LINK'}
             {mode === 'reset-password' && 'UPDATE ACCESS CODE'}
           </button>
         </form>
+        )}
 
         <div className="mt-6 space-y-4 pt-6 border-t border-ember/30">
-          <button
-            onClick={() => supabase.auth.signInWithOAuth({ provider: 'discord' })}
-            className="w-full px-4 py-2 bg-[#5865F2]/10 border border-[#5865F2] rounded text-[#5865F2] hover:bg-[#5865F2]/20 flex items-center justify-center gap-2 transition-all font-bold"
-          >
-            <FaDiscord size={20} />
-            ACCESS WITH DISCORD
-          </button>
-
           {mode === 'login' && (
-            <>
-              <button
-                onClick={() => setMode('forgot-password')}
-                className="text-ash/70 hover:text-gold text-sm block w-full transition-colors"
-              >
-                Forgot Password?
-              </button>
-              <button
-                onClick={() => setMode('register')}
-                className="text-ash/70 hover:text-gold text-sm block w-full transition-colors"
-              >
-                New User? Register Here
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => { setError(null); setMessage(null); setMode('email-login'); }}
+              className="text-ash/50 hover:text-gold text-xs block w-full transition-colors"
+            >
+              Old email account? Sign in
+            </button>
+          )}
+          {mode === 'email-login' && (
+            <button
+              type="button"
+              onClick={() => { setError(null); setMessage(null); setMode('forgot-password'); }}
+              className="text-ash/70 hover:text-gold text-sm block w-full transition-colors"
+            >
+              Forgot Password?
+            </button>
           )}
           {mode !== 'login' && mode !== 'reset-password' && (
             <button
-              onClick={() => setMode('login')}
+              type="button"
+              onClick={() => { setError(null); setMessage(null); setMode('login'); }}
               className="text-ash/70 hover:text-gold text-sm block w-full transition-colors"
             >
               Return to Access Terminal
             </button>
           )}
         </div>
+
+        {import.meta.env.DEV && devLoginEnabled && (
+          <div className="mt-6 pt-6 border-t border-dashed border-gold/40">
+            <button
+              type="button"
+              onClick={handleDevLogin}
+              className="w-full px-3 py-1 border border-dashed border-gold/60 rounded text-gold/80 hover:bg-gold/10 text-xs tracking-wider transition-all"
+            >
+              DEV LOGIN (local test only)
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -39,7 +39,7 @@ export function UserSetupModal({ isOpen, onClose, initialData, onUpdate }: any) 
   };
 
   return (
-    <div className="fixed inset-0 bg-void/90 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-void/90 flex items-center justify-center z-50 p-4">
       <div className="terminal-border bg-void border-2 border-ash p-8 rounded-lg max-w-md w-full shadow-[0_0_20px_rgba(200,30,58,0.35)]">
         
         <div className="flex justify-between items-start mb-6">

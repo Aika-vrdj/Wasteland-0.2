@@ -5,6 +5,8 @@ export interface Collectible {
   image_url: string;
   rarity: 'common' | 'uncommon' | 'rare' | 'legendary';
   type: 'food' | 'useless' | 'gear' | 'cupon' | 'limited';
+  // Not guaranteed to be selected everywhere. is_active !== true means an event / limited-edition item.
+  is_active?: boolean | null;
 }
 
 export interface InventoryItem {
