@@ -134,6 +134,7 @@ export const N = {
   sweepLocked: 'locked: {name}',
   cardLimited: 'limited edition',
   collect: 'Collect',
+  collectAuto: 'Got it',
   claimCode: 'Claim code',
   rpChange: 'RP',
   xpChange: 'XP',

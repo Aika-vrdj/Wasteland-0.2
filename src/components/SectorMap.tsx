@@ -28,6 +28,8 @@ const RARITY_COLOR: Record<string, string> = {
   legendary: '#9A3A9F',
 };
 const RARITY_POS: Record<string, number> = { common: 14, uncommon: 40, rare: 64, legendary: 90 };
+const AUTO_CLOSE_MS = 2500; // result card hold time
+const AUTO_CLOSE_LONG_MS = 4000; // legendary or recovered item: more to read
 const ODDS_ORDER = ['common', 'uncommon', 'rare', 'legendary'] as const;
 
 interface GachaRollResult {
@@ -549,8 +551,34 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active 
     return () => document.removeEventListener('keydown', onKey);
   }, [phase, claimOpen, active, finishOverlay]);
 
+  // Auto-close of the result card (UI only: the item is already in the stash). Coupons keep the manual button.
+  const [hoverPause, setHoverPause] = useState(false);
+  const [kbPause, setKbPause] = useState(false); // set by a real keypress in the card, never by the programmatic focus
+  const [docHidden, setDocHidden] = useState(() => document.hidden); // browser tab in the background: don't close unseen
+  useEffect(() => {
+    const onVis = () => setDocHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  const holdLeft = useRef(-1); // ms left on the current card; -1 = not started
+  const resItem = outcome?.item ?? null;
+  const autoClose = phase === 'result' && active && !claimOpen && !!resItem && resItem.type !== 'cupon';
+  // reduced motion has no draining bar, so it gets the long hold
+  const holdMs = resItem?.rarity === 'legendary' || outcome?.recovered || prefersReducedMotion() ? AUTO_CLOSE_LONG_MS : AUTO_CLOSE_MS;
+  const paused = hoverPause || kbPause || docHidden;
+  useEffect(() => {
+    if (!autoClose) { holdLeft.current = -1; setHoverPause(false); setKbPause(false); return; }
+    if (holdLeft.current < 0) holdLeft.current = holdMs; // fresh card: full hold for this item
+    if (paused) return; // remaining time was saved by the previous cleanup
+    const t0 = Date.now();
+    const id = window.setTimeout(finishOverlay, holdLeft.current);
+    return () => { window.clearTimeout(id); holdLeft.current = Math.max(0, holdLeft.current - (Date.now() - t0)); };
+  }, [autoClose, holdMs, paused, finishOverlay]);
+
   // Tab trap for the sweep dialog.
   const trapTab = (e: ReactKeyboardEvent<HTMLElement>, root: HTMLElement | null) => {
+    // any reading/navigation key pauses the auto-close (Tab, arrows for screen readers); Enter/Space/Escape act instead
+    if (phaseRef.current === 'result' && !['Enter', ' ', 'Escape'].includes(e.key)) setKbPause(true);
     if (e.key !== 'Tab' || !root) return;
     const f = Array.from(root.querySelectorAll<HTMLElement>('button:not([disabled])'));
     if (f.length === 0) { e.preventDefault(); root.focus(); return; }
@@ -841,7 +869,13 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active 
               </div>
             )}
             {phase === 'result' && item && outcome && (
-              <div className="sm-card" style={cssVars({ '--rc': itemColor })}>
+              <div
+                className="sm-card"
+                style={cssVars({ '--rc': itemColor, '--hold': `${holdMs}ms` })}
+                // pause only when the mouse actually moves over the card (a resting cursor must not freeze it)
+                onPointerMove={e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && !hoverPause) setHoverPause(true); }}
+                onPointerLeave={() => setHoverPause(false)}
+              >
                 <ParticleBurst trigger={burstTrigger} color={itemColor} />
                 <div className="sm-rar" id="sm-res-rar">{item.rarity}</div>
                 {item.image_url && !imgFailed ? (
@@ -876,7 +910,8 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active 
                 {item.type === 'cupon' && (
                   <button type="button" className="g-btn alt" onClick={() => { sfx.click(); setClaimOpen(true); }} onMouseEnter={() => sfx.hover()}>{N.claimCode}</button>
                 )}
-                <button ref={collectRef} type="button" className="g-btn" onClick={finishOverlay}>{N.collect}</button>
+                <button ref={collectRef} type="button" className="g-btn" onClick={finishOverlay}>{item.type === 'cupon' ? N.collect : N.collectAuto}</button>
+                {autoClose && <div className={`sm-hold${paused ? ' paused' : ''}`} aria-hidden="true" />}
               </div>
             )}
           </div>

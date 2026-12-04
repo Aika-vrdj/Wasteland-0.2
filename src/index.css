@@ -666,7 +666,12 @@ h1, h2, h3, .font-display {
 .sm-card .sm-found { font-size: 11px; color: var(--g-dim); font-style: italic; }
 .sm-crows { margin: 12px 0 4px; text-align: left; }
 .sm-card .g-btn { width: 100%; margin-top: 10px; }
+/* auto-close countdown: drains over --hold, frozen while the card is hovered / keyboard-focused */
+.sm-hold { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; border-radius: 0 0 4px 4px; background: var(--rc); transform-origin: left; animation: sm-hold var(--hold, 2500ms) linear forwards; pointer-events: none; }
+.sm-hold.paused { animation-play-state: paused; }
+@keyframes sm-hold { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) {
+  .sm-hold { animation: none !important; transform: none; opacity: .6; }
   .sm-road, .sm-fx-hot, .sm-fx-cold, .sm-aura, .sm-halo, .sm-qb, .sm-qc, .sm-glitchin, .sm-lneedle, .sm-card { animation: none !important; }
   .sm-lneedle:not(.locked) { transform: translateX(50%); }
 }
