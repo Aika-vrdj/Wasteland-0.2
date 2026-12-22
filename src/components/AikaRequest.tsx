@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, RefObject } from 'react';
 import { sfx } from '../lib/sfx';
 import { supabase } from '../lib/supabase';
 import { dayIndex } from '../map/aikaLook';
 import { A, ASK_LINES, DONE_LINES, fill } from '../map/aikaNames';
-import { RARITY_LABELS } from '../map/names';
+import { RARITY_LABELS, sectorName } from '../map/names';
+import { RARITY_COLOR } from '../lib/rarity';
 import type { InventoryItem } from '../types';
 import { ScavengerAika } from './ScavengerAika';
 
@@ -24,9 +25,16 @@ interface AikaRequestProps {
   /** After a hand-over or anything uncertain: App re-reads the player row and the inventory. */
   onRefresh: () => void;
   onOpenAccount: () => void;
+  /** The request card, so the phone strip can scroll to it. */
+  cardRef: RefObject<HTMLElement>;
+  /** Reports the open request (null when there is none to show). Must be stable. */
+  onNeed: (need: AikaNeed | null) => void;
 }
 
-const RARITY_COLOR: Record<string, string> = { common: '#8A8378', uncommon: '#D97A34', rare: '#3FB8AF', legendary: '#E8B23D' };
+export interface AikaNeed {
+  name: string;
+  fp: number;
+}
 
 interface RpcReply {
   success?: boolean;
@@ -37,13 +45,15 @@ interface DailyReq {
   item: { id: string; name: string; description?: string; image_url?: string; rarity: string };
   rewardFp: number;
   doneToday: boolean;
+  /** Name of the sector the item belongs to, if the server says. */
+  homeName: string | null;
 }
 type ReqState = { s: 'loading' } | { s: 'none' } | { s: 'error' } | { s: 'ok'; req: DailyReq };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const fmt = (n: number) => n.toLocaleString('en-US');
 
-export function AikaRequest({ dayKey, nextShiftAt, active, linked, playerLoaded, inventory, onRefresh, onOpenAccount }: AikaRequestProps) {
+export function AikaRequest({ dayKey, nextShiftAt, active, linked, playerLoaded, inventory, onRefresh, onOpenAccount, cardRef, onNeed }: AikaRequestProps) {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -59,12 +69,12 @@ export function AikaRequest({ dayKey, nextShiftAt, active, linked, playerLoaded,
     try {
       const { data, error } = await supabase.rpc('wasteland_get_daily_request');
       if (!alive.current || seq !== reqSeq.current) return;
-      const r = data as (RpcReply & { item?: DailyReq['item']; reward_fp?: unknown; done_today?: unknown }) | null;
+      const r = data as (RpcReply & { item?: DailyReq['item']; reward_fp?: unknown; done_today?: unknown; home_sector?: unknown }) | null;
       if (error || !r) { setReqState({ s: 'error' }); return; }
       if (r.success !== true) { setReqState(r.error === 'no_request_today' ? { s: 'none' } : { s: 'error' }); return; }
       const reward = num(r.reward_fp);
       if (!r.item || typeof r.item.id !== 'string' || typeof r.item.name !== 'string' || reward === null) { setReqState({ s: 'error' }); return; }
-      setReqState({ s: 'ok', req: { item: r.item, rewardFp: reward, doneToday: r.done_today === true } });
+      setReqState({ s: 'ok', req: { item: r.item, rewardFp: reward, doneToday: r.done_today === true, homeName: sectorName(r.home_sector) } });
     } catch {
       if (alive.current && seq === reqSeq.current) setReqState({ s: 'error' });
     }
@@ -95,6 +105,12 @@ export function AikaRequest({ dayKey, nextShiftAt, active, linked, playerLoaded,
 
   const [now, setNow] = useState(() => Date.now());
   const done = req?.doneToday === true;
+
+  const needName = req && !done ? req.item.name : null;
+  const needFp = req?.rewardFp ?? 0;
+  useEffect(() => {
+    onNeed(needName === null ? null : { name: needName, fp: needFp });
+  }, [needName, needFp, onNeed]);
 
   // countdown display tick (only while the request is done and a reset time is known)
   useEffect(() => {
@@ -245,7 +261,7 @@ export function AikaRequest({ dayKey, nextShiftAt, active, linked, playerLoaded,
   return (
     <div className="sm-aika">
       <ScavengerAika dayKey={dayKey} />
-      <section className="g-panel sm-req" aria-label={A.cardAria}>
+      <section ref={cardRef} className="g-panel sm-req" aria-label={A.cardAria} tabIndex={-1}>
         <i className="sm-tail" aria-hidden="true" />
         <h2>{A.heading}</h2>
         <p className="sm-say">
@@ -276,6 +292,9 @@ export function AikaRequest({ dayKey, nextShiftAt, active, linked, playerLoaded,
                 )}
               </div>
             </div>
+            {playerLoaded && !done && ownedQty === 0 && req.homeName && (
+              <p className="sm-reqhint">{fill(A.hint, { name: req.homeName })}</p>
+            )}
             {renderAction(req)}
           </>
         )}

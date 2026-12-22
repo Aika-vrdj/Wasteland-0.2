@@ -3,10 +3,10 @@ import type { KeyboardEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { sfx } from '../lib/sfx';
 import { cssVars } from '../lib/cssVars';
+import { RARITY_COLOR } from '../lib/rarity';
 import { SECTOR_NAMES, fill } from '../map/names';
 import { L } from '../launch/names';
 
-const RARITY_COLOR: Record<string, string> = { common: '#8A8378', uncommon: '#D97A34', rare: '#3FB8AF', legendary: '#E8B23D' };
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
 interface TopItem { id: string; name: string; rarity: string; taken: number }

@@ -327,6 +327,12 @@ h1, h2, h3, .font-display {
 .g-icard .g-meta i { font-style: normal; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; padding: 1px 5px; border: 1px solid rgba(138,131,120,.4); border-radius: 2px; color: var(--g-dim); }
 .g-icard .g-meta i.rt { color: var(--rc); border-color: var(--rc); }
 .g-icard .g-qty { position: absolute; top: 6px; left: 6px; font-size: 11px; font-weight: 700; background: rgba(10,8,8,.92); border: 1px solid var(--rc); color: var(--rc); border-radius: 9px; padding: 0 6px; }
+/* not found yet: a flat dark shape (the item art as a mask) on a faint plate; not clickable */
+.g-icard.g-missing { cursor: default; }
+.g-icard.g-missing:hover { transform: none; }
+.g-miss { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(circle, rgba(201,194,184,.3), rgba(201,194,184,.08) 70%); }
+.g-miss i { width: 56px; height: 56px; background: #050403; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.g-miss svg { width: 48px; height: 48px; }
 .g-dglyph { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .g-dglyph img { width: 72px; height: 72px; object-fit: contain; flex: none; border: 1px solid var(--rc); border-radius: 5px; padding: 8px;
   background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--rc) 22%, #1B1613), #120F0D 85%); box-shadow: 0 0 14px color-mix(in srgb, var(--rc) 45%, transparent); }
@@ -550,9 +556,20 @@ h1, h2, h3, .font-display {
 .sm-reqmsg { margin-top: 8px; font-size: 12px; line-height: 1.5; color: #9be07a; }
 .sm-reqmsg:empty { margin: 0; }
 .sm-reqmsg.bad { color: #ff7b8c; }
+.sm-reqhint { margin: 8px 0 0; font-size: 12px; font-style: italic; line-height: 1.5; color: var(--g-signal); }
+.sm-req { scroll-margin-top: 64px; }
+.sm-req:focus-visible { outline: 2px solid var(--g-signal); outline-offset: 2px; }
+.sm-need { display: none; }
 /* phones/tablets: after the map (the Sector File is a fixed sheet and stays above) */
 @media (max-width: 980px) {
   .sm-aika { width: 100%; max-width: 440px; justify-self: center; }
+  /* one-line pointer to her request, at the top of the tab */
+  .sm-need { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 40px; padding: 6px 12px; cursor: pointer; text-align: left; white-space: nowrap;
+    font: inherit; font-size: 12px; color: var(--g-ash); border: 1px solid rgba(232,178,61,.4); border-radius: 3px; background: linear-gradient(180deg, rgba(26,21,18,.94), rgba(14,12,10,.94)); }
+  .sm-need b { font-family: var(--g-disp); letter-spacing: .14em; color: var(--g-gold); }
+  .sm-need span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .sm-need em { font-style: normal; color: var(--g-gold); }
+  .sm-need:focus-visible { outline: 2px solid var(--g-signal); outline-offset: 2px; }
 }
 @media (min-width: 981px) {
   .sm-stage > section { grid-column: 1; grid-row: 1; }
@@ -705,6 +722,7 @@ h1, h2, h3, .font-display {
 .sm-card h4 { margin: 6px 0 8px; font-family: var(--g-disp); font-size: 26px; color: var(--g-ash); letter-spacing: .06em; line-height: 1.1; }
 .sm-card p { font-size: 12px; color: var(--g-dim); margin: 8px 0 0; }
 .sm-card .sm-found { font-size: 11px; color: var(--g-dim); font-style: italic; }
+.sm-card .sm-stray { display: inline-block; margin-top: 6px; padding: 3px 10px; font-size: 12px; letter-spacing: .08em; color: var(--g-gold); border: 1px dashed var(--g-gold); border-radius: 3px; background: rgba(232,178,61,.1); }
 .sm-crows { margin: 12px 0 4px; text-align: left; }
 .sm-card .g-btn { width: 100%; margin-top: 10px; }
 /* auto-close countdown: drains over --hold, frozen while the card is hovered / keyboard-focused */

@@ -51,6 +51,7 @@ export default function App() {
   const [rebelPoints, setRebelPoints] = useState(100);
   const [playerLoaded, setPlayerLoaded] = useState(false); // header/exchange show "—" until the player row has loaded once
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [inventoryLoaded, setInventoryLoaded] = useState(false); // until then nothing may count as "not owned"
   const [lastSignIn, setLastSignIn] = useState<string | null>(null);
   const [discordId, setDiscordId] = useState<string | null>(null);
   const [discordUsername, setDiscordUsername] = useState<string | null>(null);
@@ -105,6 +106,7 @@ export default function App() {
     setRebelPoints(100);
     setStats({ level: 1, xp: 0, xpNeeded: 100 });
     setInventory([]);
+    setInventoryLoaded(false);
     setDiscordId(null);
     setDiscordUsername(null);
     setKickId(null);
@@ -210,6 +212,7 @@ export default function App() {
       // The live DB has some duplicate (player_id, collectible_id) rows: merge them here so
       // local state only ever holds one entry per collectible.
       setInventory(mergeInventory(items));
+      setInventoryLoaded(true);
     }
   };
 
@@ -462,14 +465,14 @@ export default function App() {
             onSweepUncertain={() => { void loadPlayerData(); }}
             active={tab === 'map'}
             linked={Boolean(kickId && discordId)}
-            playerLoaded={playerLoaded}
+            playerLoaded={playerLoaded && inventoryLoaded}
             inventory={inventory}
             onOpenAccount={() => setAccountOpen(true)}
           />
         </div>
 
         <div {...panelProps('stash')}>
-          <StashPanel items={inventory} onSellResult={handleSellResult} onSellExtrasResult={handleSellExtrasResult} active={tab === 'stash'} />
+          <StashPanel items={inventory} itemsLoaded={inventoryLoaded} onSellResult={handleSellResult} onSellExtrasResult={handleSellExtrasResult} active={tab === 'stash'} />
         </div>
 
         <div {...panelProps('exchange')}>

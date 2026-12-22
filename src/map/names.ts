@@ -19,6 +19,11 @@ export const SECTOR_NAMES: Record<string, string> = {
   outlands: 'The Outlands',          // desolate, rural, outside the city
 };
 
+/** Sector name for an id from the server; null for a missing or unknown id. */
+export function sectorName(id: unknown): string | null {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(SECTOR_NAMES, id) ? SECTOR_NAMES[id] : null;
+}
+
 /** Mystery signal names by id. Shown only after a signal has been swept (until then: unidentifiedSignal). */
 export const MYSTERY_NAMES: Record<string, string> = {
   sinkhole: 'The Sinkhole',
@@ -87,7 +92,7 @@ export const N = {
 
   // side panel
   emptySide: 'NO SECTOR SELECTED',
-  emptySideHelp: 'Probe zones with the SCRAPTRAK. Hotter zones cost more and turn up rarer finds.',
+  emptySideHelp: 'Probe zones with the SCRAPTRAK. Each zone has its own loot. Hotter zones cost more and turn up rarer finds.',
   sideAcquiring: 'Acquiring signal. The sector file opens when the grid is in.',
   rumouredTag: 'Rumoured: {tag}',
   entryCost: 'Entry cost',
@@ -142,6 +147,7 @@ export const N = {
   balanceRow: 'Balance',
   foundHeat: 'Found at',
   mapFoundIn: 'found in {name}',
+  strayFrom: 'Strayed from {name}',
   anomalyCard: 'Anomaly: read at Redline.',
 };
 

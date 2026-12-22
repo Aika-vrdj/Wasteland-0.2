@@ -17,6 +17,11 @@ export const A = {
   rewardFp: '{fp} FP',
   owned: 'You have x{n}',
   notInStash: 'Not in your stash.',
+  hint: 'Try {name}. Things wander, though.',
+
+  // phone strip at the top of the MAP tab
+  stripLead: 'AIKA NEEDS:',
+  stripFp: '· {n} FP',
 
   linkText: "Link Kick and Discord to deliver. That's where your fire goes.",
   openAccount: 'OPEN ACCOUNT',

@@ -3,14 +3,17 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 import { supabase } from '../lib/supabase';
 import { sfx } from '../lib/sfx';
 import { cssVars } from '../lib/cssVars';
+import { RARITY_COLOR } from '../lib/rarity';
 import { Collectible, InventoryItem } from '../types';
 import { ParticleBurst } from './ParticleBurst';
 import { RedeemCodeModal } from './RedeemCodeModal';
 import { AikaRequest } from './AikaRequest';
+import type { AikaNeed } from './AikaRequest';
 import { nudgeWorld } from './WastelandWorld';
 import { MYSTERY, ROAD_PATHS, SECTORS, ZONE_BY_ID, STREET_TALK } from '../map/mapData';
 import type { Zone } from '../map/mapData';
-import { N, DEV_N, HEAT_NAMES, RARITY_LABELS, fill } from '../map/names';
+import { N, DEV_N, HEAT_NAMES, RARITY_LABELS, fill, sectorName } from '../map/names';
+import { A } from '../map/aikaNames';
 import { L } from '../launch/names';
 import { useDailyLayout } from '../map/useDailyLayout';
 import { beep, deadTone, isAudible, readSoundPref, sweepTone, unlock, warble, writeSoundPref } from '../map/geigerAudio';
@@ -22,12 +25,6 @@ import { beep, deadTone, isAudible, readSoundPref, sweepTone, unlock, warble, wr
 
 const DEV = import.meta.env.DEV;
 
-const RARITY_COLOR: Record<string, string> = {
-  common: '#8A8378',
-  uncommon: '#D97A34',
-  rare: '#3FB8AF',
-  legendary: '#9A3A9F',
-};
 const RARITY_POS: Record<string, number> = { common: 14, uncommon: 40, rare: 64, legendary: 90 };
 const AUTO_CLOSE_MS = 2500; // result card hold time
 const AUTO_CLOSE_LONG_MS = 4000; // legendary or recovered item: more to read
@@ -51,6 +48,8 @@ interface SweepResult extends GachaRollResult {
   map_day?: string;
   /** Launch week: one of the player's own stolen items won back on top of the normal find. */
   recovered?: { id?: string; name?: string; rarity?: string; image_url?: string } | null;
+  /** Sector id the item wandered in from; missing when it is local (or on an older server). */
+  stray_from?: string | null;
 }
 
 interface SectorMapProps {
@@ -79,6 +78,8 @@ interface SweepOutcome {
   anomaly: boolean;
   zoneName: string;
   recovered: { name: string; imageUrl: string | null } | null;
+  /** Name of the sector a stray came from. */
+  strayFrom: string | null;
 }
 
 const SHEET_QUERY = '(max-width: 980px)';
@@ -221,6 +222,16 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active,
   const [claimOpen, setClaimOpen] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
   const [soundOn, setSoundOn] = useState<boolean>(() => readSoundPref());
+  // Aika's open request, reported by AikaRequest, for the phone strip at the top
+  const [need, setNeed] = useState<AikaNeed | null>(null);
+  const reqCardRef = useRef<HTMLElement>(null);
+  const goToRequest = () => {
+    const card = reqCardRef.current;
+    if (!card) return;
+    sfx.click();
+    card.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    card.focus({ preventScroll: true });
+  };
   const [identified, setIdentified] = useState<Set<string>>(() => new Set<string>());
 
   const mapRef = useRef<SVGGElement>(null);
@@ -532,6 +543,7 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active,
       anomaly: zone.mystery,
       zoneName: zone.name,
       recovered: rec,
+      strayFrom: sectorName(data.stray_from),
     });
     phaseRef.current = 'result';
     setPhase('result');
@@ -570,7 +582,7 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active,
   const resItem = outcome?.item ?? null;
   const autoClose = phase === 'result' && active && !claimOpen && !!resItem && resItem.type !== 'cupon';
   // reduced motion has no draining bar, so it gets the long hold
-  const holdMs = resItem?.rarity === 'legendary' || outcome?.recovered || prefersReducedMotion() ? AUTO_CLOSE_LONG_MS : AUTO_CLOSE_MS;
+  const holdMs = resItem?.rarity === 'legendary' || outcome?.recovered || outcome?.strayFrom || prefersReducedMotion() ? AUTO_CLOSE_LONG_MS : AUTO_CLOSE_MS;
   const paused = hoverPause || kbPause || docHidden;
   useEffect(() => {
     if (!autoClose) { holdLeft.current = -1; setHoverPause(false); setKbPause(false); return; }
@@ -770,6 +782,13 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active,
 
   return (
     <div className="g-stage sm-stage" onPointerDown={gesture} onKeyDown={gesture}>
+      {need && (
+        <button type="button" className="sm-need" onClick={goToRequest}>
+          <b>{A.stripLead}</b>
+          <span>{need.name}</span>
+          <em>{fill(A.stripFp, { n: need.fp.toLocaleString('en-US') })}</em>
+        </button>
+      )}
       <section className="g-panel" aria-label={N.mapAria}>
         <div className="g-phead">
           <span>
@@ -854,6 +873,8 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active,
         inventory={inventory}
         onRefresh={onSweepUncertain}
         onOpenAccount={onOpenAccount}
+        cardRef={reqCardRef}
+        onNeed={setNeed}
       />
 
       {phase !== 'idle' && (
@@ -868,7 +889,7 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active,
             role="dialog"
             aria-modal="true"
             aria-label={N.sweepAria}
-            aria-describedby={phase === 'result' ? 'sm-res-rar sm-res-name' : undefined}
+            aria-describedby={phase === 'result' ? `sm-res-rar sm-res-name${outcome?.strayFrom ? ' sm-res-stray' : ''}` : undefined}
             tabIndex={-1}
             onKeyDown={e => trapTab(e, dlgRef.current)}
           >
@@ -910,6 +931,7 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active,
                 </div>
                 {item.description && <p>{item.description}</p>}
                 <p className="sm-found">{fill(N.mapFoundIn, { name: outcome.zoneName })}</p>
+                {outcome.strayFrom && <p className="sm-stray" id="sm-res-stray">{fill(N.strayFrom, { name: outcome.strayFrom })}</p>}
                 {outcome.anomaly && <p className="sm-found">{N.anomalyCard}</p>}
                 {outcome.recovered && (
                   <div className="sm-recov">

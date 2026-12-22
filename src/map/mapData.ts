@@ -29,7 +29,7 @@ export interface Zone {
   rx: number;
   ry: number;
   flavor: string;
-  /** Rumoured flavor tags only (shown as "Rumoured: ..."). They are not drop tables. */
+  /** Short hints at the sector's own loot (shown as "Rumoured: ..."). The server decides what is found. */
   loot: string[];
   mystery: boolean;
   /** Drawn with the dark "underground" look. */
@@ -74,7 +74,7 @@ const SECTOR_SEEDS: ZoneSeed[] = [
   { id: 'deep', cx: 400, cy: 290, rx: 108, ry: 66, underground: true, flavor: 'Robot city under the streets. The lights are on, the hum is polite, and nobody upstairs was ever invited.', loot: ['Machine parts', 'Chips'] },
   { id: 'borderline', cx: 150, cy: 292, rx: 92, ry: 78, flavor: 'Rowhouses hugging the city walls, where curfew is a suggestion and graffiti is load-bearing.', loot: ['Wall salvage', 'Household goods'] },
   { id: 'harbor', cx: 565, cy: 450, rx: 98, ry: 68, flavor: 'Cranes frozen mid-lift over a bay full of ships that gave up. The gulls have unionised.', loot: ['Cargo', 'Dock gear'] },
-  { id: 'outlands', cx: 105, cy: 108, rx: 82, ry: 68, flavor: 'Dust, fence posts and one very confident crow. If something barks out here, it is probably not a dog.', loot: ['Farm scrap', 'Fuel cans'] },
+  { id: 'outlands', cx: 105, cy: 108, rx: 82, ry: 68, flavor: 'Dust, fence posts and one very confident crow. If something barks out here, it is probably not a dog.', loot: ['Road rations', 'Old relics'] },
 ];
 
 /** Mystery signals ("Anomalies"): visual only in stage 3a. Sweeping one behaves like any other sector. */

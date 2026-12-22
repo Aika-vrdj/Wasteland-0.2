@@ -5,7 +5,9 @@ import { sfx } from '../lib/sfx';
 import { mergeInventory } from '../lib/inventory';
 import { cssVars } from '../lib/cssVars';
 import { RedeemCodeModal } from './RedeemCodeModal';
-import { SELL_FAILED_MSG } from '../stash/names';
+import { MissingCard } from './MissingCard';
+import { RARITY_COLOR } from '../lib/rarity';
+import { MISSING_STATUS, SELL_FAILED_MSG, SHOW_MISSING } from '../stash/names';
 
 interface SellResult {
   success: boolean;
@@ -18,6 +20,8 @@ interface SellResult {
 
 interface StashPanelProps {
   items: InventoryItem[];
+  /** False until the inventory has been read once: nothing counts as missing before that. */
+  itemsLoaded: boolean;
   onSellResult: (collectibleId: string, result: SellResult) => void;
   /** Called after wasteland_sell_all_extras succeeded; the app applies the RP and re-fetches the stash. */
   onSellExtrasResult: (newRebelPoints: number) => void;
@@ -28,12 +32,6 @@ interface StashPanelProps {
 const RARITIES = ['common', 'uncommon', 'rare', 'legendary'] as const;
 type Rarity = typeof RARITIES[number];
 const RARITY_RANK: Record<string, number> = { common: 0, uncommon: 1, rare: 2, legendary: 3 };
-const RARITY_COLOR: Record<string, string> = {
-  common: '#8A8378',
-  uncommon: '#D97A34',
-  rare: '#3FB8AF',
-  legendary: '#E8B23D',
-};
 const GLOW: Record<string, number> = { common: 0, uncommon: 8, rare: 12, legendary: 20 };
 
 const TYPES = ['food', 'gear', 'useless', 'cupon', 'limited'] as const;
@@ -62,6 +60,11 @@ interface CatalogRow { id: string; rarity: string; type: string; is_active?: boo
 
 const fmt = (n: number) => n.toLocaleString();
 
+const MISSING_KEY = 'rw_show_missing';
+function readShowMissing(): boolean {
+  try { return window.localStorage.getItem(MISSING_KEY) === '1'; } catch { return false; }
+}
+
 const StackCard = memo(function StackCard({ s, selected, onSelect }: { s: Stack; selected: boolean; onSelect: (id: string) => void }) {
   const col = RARITY_COLOR[s.rarity] ?? RARITY_COLOR.common;
   return (
@@ -85,7 +88,7 @@ const StackCard = memo(function StackCard({ s, selected, onSelect }: { s: Stack;
   );
 });
 
-export function StashPanel({ items, onSellResult, onSellExtrasResult, active }: StashPanelProps) {
+export function StashPanel({ items, itemsLoaded, onSellResult, onSellExtrasResult, active }: StashPanelProps) {
   const [extrasConfirm, setExtrasConfirm] = useState(false);
   const [extrasBusy, setExtrasBusy] = useState(false);
   const [visR, setVisR] = useState<Set<string>>(() => new Set<string>(RARITIES));
@@ -99,6 +102,9 @@ export function StashPanel({ items, onSellResult, onSellExtrasResult, active }: 
   const [msg, setMsg] = useState('');
   const [codeModalFor, setCodeModalFor] = useState<{ id: string; name: string } | null>(null);
   const [catalog, setCatalog] = useState<CatalogRow[] | null>(null);
+  const [showMissing, setShowMissing] = useState(readShowMissing);
+  /** id -> image url, never for coupons; fetched only once the toggle is on. */
+  const [art, setArt] = useState<Record<string, string> | null>(null);
 
   const deferredQuery = useDeferredValue(query);
   const sheetCloseRef = useRef<HTMLButtonElement>(null);
@@ -219,6 +225,51 @@ export function StashPanel({ items, onSellResult, onSellExtrasResult, active }: 
     });
     return list;
   }, [stacks, visR, visT, deferredQuery, sortBy]);
+
+  // Active catalogue items the player does not have. Only id, rarity and type are known about them.
+  const missing = useMemo(() => {
+    if (!itemsLoaded) return [];
+    const last = (c: CatalogRow) => (c.type === 'cupon' ? 1 : 0); // no silhouette to show: at the end
+    return (catalog ?? [])
+      .filter(c => c.is_active !== false && c.is_active !== null && !byId.has(c.id))
+      .sort((a, b) => (last(a) - last(b)) || ((RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0)) || String(a.type).localeCompare(String(b.type)));
+  }, [catalog, byId, itemsLoaded]);
+
+  // Search never matches (or hints at) a missing item.
+  const missingShown = useMemo(() => {
+    if (!showMissing || deferredQuery.trim() !== '') return [];
+    return missing.filter(c =>
+      (visR.has(c.rarity) || !(c.rarity in RARITY_RANK)) &&
+      (visT.has(c.type) || !(TYPES as readonly string[]).includes(c.type)));
+  }, [missing, showMissing, deferredQuery, visR, visT]);
+
+  // Coupon pictures carry their download code: they are excluded in the query itself.
+  useEffect(() => {
+    if (!showMissing || art) return;
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await supabase.from('collectibles').select('id, image_url').neq('type', 'cupon');
+      if (cancelled) return;
+      if (error) {
+        console.error('Error fetching item art:', error.message);
+        return; // the cards keep the generic glyph
+      }
+      const map: Record<string, string> = {};
+      for (const row of (data ?? []) as { id: string; image_url: string | null }[]) {
+        const url = row.image_url?.trim();
+        if (url) map[row.id] = url;
+      }
+      setArt(map);
+    })();
+    return () => { cancelled = true; };
+  }, [showMissing, art]);
+
+  const toggleMissing = () => {
+    sfx.click();
+    const next = !showMissing;
+    setShowMissing(next);
+    try { window.localStorage.setItem(MISSING_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+  };
 
   const toggle = (set: Set<string>, setter: (s: Set<string>) => void, key: string) => {
     sfx.click();
@@ -463,18 +514,29 @@ export function StashPanel({ items, onSellResult, onSellExtrasResult, active }: 
             ))}
           </div>
 
+          {missing.length > 0 && (
+            <div className="g-chips">
+              <button type="button" className="g-fchip" aria-pressed={showMissing} style={cssVars({ '--c': '#E8B23D' })} onClick={toggleMissing}>
+                {SHOW_MISSING.replace('{n}', fmt(missing.length))}
+              </button>
+            </div>
+          )}
+
           <div className="g-stinfo" role="status" aria-live="polite">
-            {msg || (stacks.length > 0 ? `Showing ${visible.length} of ${stacks.length}${filtersActive ? ' (filtered)' : ''}` : '')}
+            {msg || (stacks.length > 0 ? `Showing ${visible.length} of ${stacks.length}${filtersActive ? ' (filtered)' : ''}${missingShown.length > 0 ? MISSING_STATUS.replace('{n}', fmt(missingShown.length)) : ''}` : '')}
           </div>
 
           <div className="g-igrid">
             {stacks.length === 0 ? (
               <div className="g-none">DATABASE EMPTY. ACQUIRE ITEMS VIA LOOTING.</div>
-            ) : visible.length === 0 ? (
+            ) : visible.length === 0 && missingShown.length === 0 ? (
               <div className="g-none">No items match the current filter.</div>
             ) : (
               visible.map(s => <StackCard key={s.id} s={s} selected={s.id === selId} onSelect={onSelect} />)
             )}
+            {missingShown.map(c => (
+              <MissingCard key={c.id} rarity={c.rarity} typeLabel={TYPE_LABEL[c.type] ?? c.type} artUrl={c.type === 'cupon' ? null : art?.[c.id] ?? null} />
+            ))}
           </div>
         </div>
       </section>
