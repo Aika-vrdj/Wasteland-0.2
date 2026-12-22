@@ -6,7 +6,7 @@ import { MISSING_ARIA, MISSING_NAME } from '../stash/names';
 interface MissingCardProps {
   rarity: string;
   typeLabel: string;
-  /** Item art for the silhouette. Never given for coupons (their codes are printed on the picture). */
+  /** Item art for the silhouette. Never given for coupons: their covers are plain rectangles, so they get the "?" card. */
   artUrl: string | null;
 }
 
