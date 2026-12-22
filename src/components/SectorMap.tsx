@@ -3,9 +3,10 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 import { supabase } from '../lib/supabase';
 import { sfx } from '../lib/sfx';
 import { cssVars } from '../lib/cssVars';
-import { Collectible } from '../types';
+import { Collectible, InventoryItem } from '../types';
 import { ParticleBurst } from './ParticleBurst';
 import { RedeemCodeModal } from './RedeemCodeModal';
+import { AikaRequest } from './AikaRequest';
 import { nudgeWorld } from './WastelandWorld';
 import { MYSTERY, ROAD_PATHS, SECTORS, ZONE_BY_ID, STREET_TALK } from '../map/mapData';
 import type { Zone } from '../map/mapData';
@@ -59,6 +60,11 @@ interface SectorMapProps {
   onSweepUncertain: () => void;
   /** True while the MAP tab is shown (pauses the probe loop, closes the mobile sheet on tab change). */
   active: boolean;
+  /** Passed through to Aika's daily request. */
+  linked: boolean;
+  playerLoaded: boolean;
+  inventory: InventoryItem[];
+  onOpenAccount: () => void;
 }
 
 type Phase = 'idle' | 'sweeping' | 'result';
@@ -200,7 +206,7 @@ function HeatPips({ z, h }: { z: Zone; h: number }) {
 
 // ---------------------------------------------------------------- component
 
-export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active }: SectorMapProps) {
+export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active, linked, playerLoaded, inventory, onOpenAccount }: SectorMapProps) {
   const { layout, status, reload, previewing, togglePreview, dayOffset, simulateTomorrow, resetDay } = useDailyLayout();
 
   const [selected, setSelected] = useState<string | null>(null);
@@ -838,6 +844,17 @@ export function SectorMap({ rebelPoints, onRollResult, onSweepUncertain, active 
         </div>
         <div className="g-sbody">{renderSide()}</div>
       </aside>
+
+      <AikaRequest
+        dayKey={layout?.key ?? null}
+        nextShiftAt={layout?.nextShiftAt ?? null}
+        active={active}
+        linked={linked}
+        playerLoaded={playerLoaded}
+        inventory={inventory}
+        onRefresh={onSweepUncertain}
+        onOpenAccount={onOpenAccount}
+      />
 
       {phase !== 'idle' && (
         <div

@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { sfx } from '../lib/sfx';
 import { supabase } from '../lib/supabase';
 import { startKickLink } from '../lib/kickLink';
-import { RARITY_LABELS } from '../map/names';
 import { X, TALLOW, fill } from '../exchange/names';
 import type { TallowKind } from '../exchange/names';
-import type { InventoryItem } from '../types';
 
 interface ExchangePanelProps {
   kickId: string | null;
@@ -15,32 +13,25 @@ interface ExchangePanelProps {
   rebelPoints: number;
   /** False until the player row has loaded once (RP then shows a placeholder and trading waits). */
   playerLoaded: boolean;
-  inventory: InventoryItem[];
   active: boolean;
   /** Server confirmed a trade: App applies the new RP balance. */
   onRpChange: (newRp: number) => void;
-  /** Anything uncertain, or a hand-over: App re-reads the player row and the inventory. */
+  /** Anything uncertain: App re-reads the player row and the inventory. */
   onRefresh: () => void;
   onOpenAccount: () => void;
+  onGoMap: () => void;
 }
 
 const PORTRAIT_URL = `${import.meta.env.BASE_URL || '/'}art/trader.webp`;
 const MAX_FP_PER_CALL = 10000;
 const CONFIRM_FROM_FP = 10;
 const TYPE_MS = 16;
-const RARITY_COLOR: Record<string, string> = { common: '#8A8378', uncommon: '#D97A34', rare: '#3FB8AF', legendary: '#E8B23D' };
 
 interface RpcReply {
   success?: boolean;
   error?: string;
   [key: string]: unknown;
 }
-interface DailyReq {
-  item: { id: string; name: string; description?: string; image_url?: string; rarity: string };
-  rewardFp: number;
-  doneToday: boolean;
-}
-type ReqState = { s: 'loading' } | { s: 'none' } | { s: 'error' } | { s: 'ok'; req: DailyReq };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -50,7 +41,7 @@ function reducedMotion(): boolean {
 }
 
 export function ExchangePanel({
-  kickId, kickUsername, discordId, rebelPoints, playerLoaded, inventory, active, onRpChange, onRefresh, onOpenAccount,
+  kickId, kickUsername, discordId, rebelPoints, playerLoaded, active, onRpChange, onRefresh, onOpenAccount, onGoMap,
 }: ExchangePanelProps) {
   const hasKick = Boolean(kickId);
   const hasDiscord = Boolean(discordId);
@@ -117,9 +108,7 @@ export function ExchangePanel({
 
   const [pendingFp, setPendingFp] = useState<number | null>(null);
   const [pendingErr, setPendingErr] = useState(false);
-  const [reqState, setReqState] = useState<ReqState>({ s: 'loading' });
   const pendSeq = useRef(0);
-  const reqSeq = useRef(0);
 
   const fetchPending = useCallback(async () => {
     const seq = ++pendSeq.current;
@@ -133,22 +122,6 @@ export function ExchangePanel({
       setPendingFp(n);
     } catch {
       if (alive.current && seq === pendSeq.current) setPendingErr(true);
-    }
-  }, []);
-
-  const fetchRequest = useCallback(async () => {
-    const seq = ++reqSeq.current;
-    try {
-      const { data, error } = await supabase.rpc('wasteland_get_daily_request');
-      if (!alive.current || seq !== reqSeq.current) return;
-      const r = data as (RpcReply & { item?: DailyReq['item']; reward_fp?: unknown; done_today?: unknown }) | null;
-      if (error || !r) { setReqState({ s: 'error' }); return; }
-      if (r.success !== true) { setReqState(r.error === 'no_request_today' ? { s: 'none' } : { s: 'error' }); return; }
-      const reward = num(r.reward_fp);
-      if (!r.item || typeof r.item.id !== 'string' || typeof r.item.name !== 'string' || reward === null) { setReqState({ s: 'error' }); return; }
-      setReqState({ s: 'ok', req: { item: r.item, rewardFp: reward, doneToday: r.done_today === true } });
-    } catch {
-      if (alive.current && seq === reqSeq.current) setReqState({ s: 'error' });
     }
   }, []);
 
@@ -185,14 +158,13 @@ export function ExchangePanel({
     if (!unlocked || !active) return;
     void fetchInfo();
     void fetchPending();
-    void fetchRequest();
-  }, [unlocked, active, fetchInfo, fetchPending, fetchRequest]);
+  }, [unlocked, active, fetchInfo, fetchPending]);
 
   // ---------- exchange ----------
   const [qtyText, setQtyText] = useState('1');
-  const [busy, setBusy] = useState<null | 'trade' | 'hand'>(null);
+  const [busy, setBusy] = useState<null | 'trade'>(null);
   const busyRef = useRef(false);
-  const [confirm, setConfirm] = useState<null | 'trade' | 'hand'>(null);
+  const [confirm, setConfirm] = useState<null | 'trade'>(null);
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
 
   const maxFp = rate === null ? 1 : Math.max(1, Math.min(maxPerTrade, Math.floor(rebelPoints / rate)));
@@ -209,22 +181,19 @@ export function ExchangePanel({
   }, [qty, qtyText]);
 
   const tradeBtnRef = useRef<HTMLButtonElement>(null);
-  const handBtnRef = useRef<HTMLButtonElement>(null);
   const tradeCancelRef = useRef<HTMLButtonElement>(null);
-  const handCancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (confirm === 'trade') tradeCancelRef.current?.focus();
-    if (confirm === 'hand') handCancelRef.current?.focus();
   }, [confirm]);
 
-  const onConfirmKey = (which: 'trade' | 'hand') => (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') { e.stopPropagation(); closeConfirm(which); }
+  const onConfirmKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') { e.stopPropagation(); closeConfirm(); }
   };
 
-  const closeConfirm = (which: 'trade' | 'hand') => {
+  const closeConfirm = () => {
     setConfirm(null);
-    window.setTimeout(() => (which === 'trade' ? tradeBtnRef : handBtnRef).current?.focus(), 0);
+    window.setTimeout(() => tradeBtnRef.current?.focus(), 0);
   };
 
   const uncertain = (kind: TallowKind = 'trouble') => {
@@ -232,7 +201,6 @@ export function ExchangePanel({
     say(kind);
     onRefresh();
     void fetchPending();
-    void fetchRequest();
   };
 
   const doTrade = async () => {
@@ -304,108 +272,17 @@ export function ExchangePanel({
     else void doTrade();
   };
 
-  // ---------- daily request ----------
-  const req = reqState.s === 'ok' ? reqState.req : null;
-  const ownedQty = useMemo(() => {
-    if (!req) return 0;
-    const row = inventory.find(i => i.collectible.id === req.item.id);
-    return row ? row.quantity : 0;
-  }, [inventory, req]);
-
-  const [now, setNow] = useState(() => Date.now());
-  const done = req?.doneToday === true;
-
-  // At the server's next reset (The Shift), always re-read the request, the settings and pending FP (done or not).
+  // At the server's next reset (The Shift), re-read the settings and pending FP.
   // Only scheduled while the reset is still in the future, so a stale value cannot loop.
   useEffect(() => {
     if (!unlocked || !active || resetAt === null) return;
     const delay = resetAt - Date.now();
     if (delay <= 0) return;
     const id = window.setTimeout(() => {
-      void fetchInfo(); void fetchRequest(); void fetchPending();
+      void fetchInfo(); void fetchPending();
     }, Math.min(delay + 1000, 2147483000));
     return () => window.clearTimeout(id);
-  }, [unlocked, active, resetAt, fetchInfo, fetchRequest, fetchPending]);
-
-  // countdown display tick (only while the request is done and a reset time is known)
-  useEffect(() => {
-    if (!done || !active || resetAt === null) return;
-    setNow(Date.now());
-    const id = window.setInterval(() => setNow(Date.now()), 30000);
-    return () => window.clearInterval(id);
-  }, [done, active, resetAt]);
-
-  const leftMs = resetAt !== null ? resetAt - now : 0;
-  const doneText = resetAt === null || leftMs <= 0
-    ? X.reqDonePlain
-    : leftMs < 60000
-      ? X.reqDoneSoon
-      : fill(X.reqDone, { h: Math.floor(leftMs / 3600000), m: Math.floor((leftMs % 3600000) / 60000) });
-
-  const doHandOver = async () => {
-    if (busyRef.current || !req) return;
-    busyRef.current = true;
-    setBusy('hand');
-    setConfirm(null);
-    setMsg(null);
-    const itemName = req.item.name;
-    try {
-      const { data, error } = await supabase.rpc('wasteland_hand_over_daily_request', { p_item_id: req.item.id });
-      if (!alive.current) return;
-      const r = data as RpcReply | null;
-      if (error || !r) { sfx.error(); uncertain(); return; }
-      if (r.success === true) {
-        sfx.success();
-        setMsg({ text: fill(X.handedOver, { item: itemName, fp: fmt(num(r.fp) ?? req.rewardFp) }), bad: false });
-        say('afterHandOver');
-        setReqState(s => (s.s === 'ok' ? { s: 'ok', req: { ...s.req, doneToday: true } } : s));
-        onRefresh();
-        void fetchPending();
-        void fetchRequest();
-        return;
-      }
-      sfx.error();
-      switch (r.error) {
-        case 'already_done':
-          setMsg({ text: X.reqAlready, bad: true });
-          say('alreadyDone');
-          void fetchRequest();
-          break;
-        case 'not_owned':
-          setMsg({ text: X.reqNotOwned, bad: true });
-          say('notOwned');
-          onRefresh();
-          break;
-        case 'link_required':
-          setMsg({ text: X.errLink, bad: true });
-          say('linkLost');
-          onRefresh();
-          break;
-        case 'no_request_today':
-          setMsg({ text: X.reqNone, bad: true });
-          void fetchRequest();
-          break;
-        case 'request_changed':
-          setMsg({ text: X.reqChanged, bad: true });
-          say('requestChanged');
-          void fetchRequest();
-          break;
-        default:
-          uncertain();
-      }
-    } catch {
-      if (alive.current) { sfx.error(); uncertain(); }
-    } finally {
-      busyRef.current = false;
-      if (alive.current) setBusy(null);
-    }
-  };
-
-  const onHandClick = () => {
-    if (busyRef.current || !req || done || ownedQty < 1) return;
-    sfx.click();
-    setConfirm('hand');
-  };
+  }, [unlocked, active, resetAt, fetchInfo, fetchPending]);
 
   const bumpQty = (d: number) => {
     sfx.click();
@@ -484,10 +361,6 @@ export function ExchangePanel({
               <p>{X.lockKickP1}</p>
               <p className="dim">{X.lockKickP2}</p>
               {!hasDiscord && <p className="dim">{X.lockKickNeedsDiscord}</p>}
-              <div className="g-tease" aria-hidden="true">
-                <b>{X.teaseTitle}</b>
-                <i>{X.teaseText}</i>
-              </div>
               <button
                 type="button"
                 className="g-btn kick"
@@ -515,10 +388,6 @@ export function ExchangePanel({
               <h3>{X.lockDiscordTitleA}<b>{X.lockDiscordTitleB}</b>{X.lockDiscordTitleC}</h3>
               <p>{X.lockDiscordP1}</p>
               <p className="dim">{X.lockDiscordP2}</p>
-              <div className="g-tease" aria-hidden="true">
-                <b>{X.teaseTitle}</b>
-                <i>{X.teaseText}</i>
-              </div>
               <button type="button" className="g-btn" onClick={() => { sfx.click(); onOpenAccount(); }} onMouseEnter={() => sfx.hover()}>
                 {X.openAccount}
               </button>
@@ -563,11 +432,11 @@ export function ExchangePanel({
                 </dl>
 
                 {confirm === 'trade' ? (
-                  <div className="g-exConfirm" role="group" aria-label={X.exConfirmGroup} onKeyDown={onConfirmKey('trade')}>
+                  <div className="g-exConfirm" role="group" aria-label={X.exConfirmGroup} onKeyDown={onConfirmKey}>
                     <p>{fill(X.exConfirmText, { rp: fmt(cost), fp: fmt(qty) })}</p>
                     <div className="g-exBtns">
                       <button type="button" className="g-btn" onClick={() => void doTrade()}>{X.confirmYes}</button>
-                      <button type="button" className="g-btn alt" ref={tradeCancelRef} onClick={() => { sfx.click(); closeConfirm('trade'); }}>{X.confirmCancel}</button>
+                      <button type="button" className="g-btn alt" ref={tradeCancelRef} onClick={() => { sfx.click(); closeConfirm(); }}>{X.confirmCancel}</button>
                     </div>
                   </div>
                 ) : (
@@ -609,66 +478,10 @@ export function ExchangePanel({
                   )}
                 </p>
                 <div className={`g-exMsg${msg?.bad ? ' bad' : ''}`} role="status" aria-live="polite">{msg?.text ?? ''}</div>
-              </div>
-            </section>
-
-            <section className="g-panel g-exSec" aria-label={X.reqAria}>
-              <div className="g-phead">
-                <span>{X.reqHead}</span>
-                <small>{X.reqSub}</small>
-              </div>
-              <div className="g-exBody">
-                {reqState.s === 'loading' && <p className="g-exFlav">{X.reqLoading}</p>}
-                {reqState.s === 'none' && <p className="g-exFlav">{X.reqNone}</p>}
-                {reqState.s === 'error' && (
-                  <p className="g-exFlav">
-                    {X.reqError}{' '}
-                    <button type="button" className="g-exLink" onClick={() => { setReqState({ s: 'loading' }); void fetchRequest(); }}>{X.reqRetry}</button>
-                  </p>
-                )}
-                {req && (
-                  <>
-                    <div className="g-exReq" style={{ borderColor: RARITY_COLOR[req.item.rarity] ?? RARITY_COLOR.common }}>
-                      <div className="g-exImg">
-                        {req.item.image_url && <img src={req.item.image_url} alt="" loading="lazy" decoding="async" />}
-                      </div>
-                      <div className="g-exInfo">
-                        <b>{req.item.name}</b>
-                        <span className="g-exRar" style={{ color: RARITY_COLOR[req.item.rarity] ?? RARITY_COLOR.common }}>
-                          {(RARITY_LABELS as Record<string, string>)[req.item.rarity] ?? req.item.rarity}
-                        </span>
-                        <span className="g-exReward">{X.reqReward}: <strong>{fill(X.reqRewardFp, { fp: fmt(req.rewardFp) })}</strong></span>
-                        <span className={`g-exOwn${ownedQty > 0 ? ' yes' : ''}`}>
-                          {ownedQty > 0 ? `${X.reqOwned} ${fill(X.reqOwnedN, { n: ownedQty })}` : X.reqNotOwned}
-                        </span>
-                      </div>
-                    </div>
-
-                    {done ? (
-                      <p className="g-exDone">{doneText}</p>
-                    ) : confirm === 'hand' ? (
-                      <div className="g-exConfirm" role="group" aria-label={X.handOverConfirmGroup} onKeyDown={onConfirmKey('hand')}>
-                        <p>{fill(X.handOverConfirmText, { item: req.item.name })}</p>
-                        <div className="g-exBtns">
-                          <button type="button" className="g-btn" onClick={() => void doHandOver()}>{X.handOverYes}</button>
-                          <button type="button" className="g-btn alt" ref={handCancelRef} onClick={() => { sfx.click(); closeConfirm('hand'); }}>{X.confirmCancel}</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        ref={handBtnRef}
-                        className="g-btn full"
-                        onClick={onHandClick}
-                        onMouseEnter={() => sfx.hover()}
-                        disabled={busy !== null || ownedQty < 1}
-                        aria-busy={busy === 'hand'}
-                      >
-                        {busy === 'hand' ? X.handingOver : X.handOver}
-                      </button>
-                    )}
-                  </>
-                )}
+                <p className="g-exMoved">
+                  {X.reqMoved}{' '}
+                  <button type="button" className="g-exLink" onClick={() => { sfx.click(); onGoMap(); }}>{X.goMap}</button>
+                </p>
               </div>
             </section>
           </>

@@ -21,7 +21,13 @@ export const GameHeader = forwardRef<HTMLButtonElement, GameHeaderProps>(functio
     <header className="g-top">
       <div className="g-brand">
         <h1>REBEL <b>WASTELAND</b></h1>
-        <div className="g-sub">{username ? `Scavenger ${username}` : 'Scavenger outpost'}</div>
+        <div className="g-byline">
+          <div className="g-sig">
+            <span>by</span>
+            <img src="/art/aika-logo.svg" alt="Aika" width={96} height={24} />
+          </div>
+          <div className="g-sub">{username ? `Scavenger ${username}` : 'Scavenger outpost'}</div>
+        </div>
       </div>
 
       <div className="g-stats">

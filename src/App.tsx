@@ -461,6 +461,10 @@ export default function App() {
             onRollResult={handleGachaRollResult}
             onSweepUncertain={() => { void loadPlayerData(); }}
             active={tab === 'map'}
+            linked={Boolean(kickId && discordId)}
+            playerLoaded={playerLoaded}
+            inventory={inventory}
+            onOpenAccount={() => setAccountOpen(true)}
           />
         </div>
 
@@ -476,11 +480,11 @@ export default function App() {
               discordId={discordId}
               rebelPoints={rebelPoints}
               playerLoaded={playerLoaded}
-              inventory={inventory}
               active={tab === 'exchange'}
               onRpChange={setRebelPoints}
               onRefresh={() => { void loadPlayerData(); }}
               onOpenAccount={() => setAccountOpen(true)}
+              onGoMap={() => selectTab('map')}
             />
           )}
         </div>
