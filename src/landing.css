@@ -1,0 +1,79 @@
+/* Landing / login page (components/Auth.tsx, SignalAika.tsx). All classes are ln-*; --g-* comes from index.css :root.
+   It sits over the painted world: gradients only, no backdrop-filter, filter or blend modes. */
+
+.ln-page { min-height: 100vh; display: flex; flex-direction: column; overflow: hidden; padding: 8px 12px 24px; color: var(--g-ash); }
+.ln-main { width: 100%; max-width: 460px; margin: 0 auto; }
+.ln-col { min-width: 0; text-align: center; }
+
+/* ----- figure ----- */
+.ln-art { pointer-events: none; }
+.ln-fig { height: min(34vh, 300px); overflow: hidden; }
+.ln-stack { position: relative; width: max-content; margin: 0 auto; }
+.ln-stack img { display: block; height: min(68vh, 600px); width: auto; max-width: none; }
+.ln-stack img.ln-hidden { opacity: 0; }
+.ln-stack canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+/* reduced motion: plain cross-fade from letters to picture */
+.ln-stack.ln-fade img.ln-hidden { opacity: 1; transition: opacity .9s linear; }
+.ln-stack.ln-fade canvas { opacity: 0; transition: opacity .9s linear; }
+
+/* ----- title block ----- */
+.ln-head { position: relative; z-index: 1; padding: 36px 0 6px; }
+.ln-head > :not(.sr) { position: relative; }
+/* soft dark ground, full width of the screen; solid where it hides the cut edge of the picture */
+.ln-head::before { content: ""; position: absolute; z-index: -1; left: calc(50% - 50vw); right: calc(50% - 50vw); top: 0; bottom: -24px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(14,11,9,0) 0, #0e0b09 48px, #0e0b09 56px, rgba(14,11,9,.84) 90px, rgba(14,11,9,.78) 75%, rgba(14,11,9,0) 100%); }
+.ln-art:not(:empty) + .ln-col .ln-head { margin-top: -52px; }
+.ln-rebel { font-family: var(--g-disp); font-weight: 700; font-size: 16px; line-height: 1.1; letter-spacing: .7em; text-indent: .7em; color: var(--g-ash); }
+/* block letters: 77 characters wide, sized from the column so they never overflow */
+.ln-art-title { container-type: inline-size; margin: 4px 0 8px; }
+.ln-pre { width: max-content; max-width: 100%; margin: 0 auto; overflow: hidden; text-align: left; font-family: Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
+  font-size: min(1.8vw, 12px); font-size: 2.08cqw; line-height: 1.15; letter-spacing: 0;
+  background: linear-gradient(180deg, #e6dfd2 0 30%, var(--g-gold) 55%, var(--g-rust) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ln-by { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.ln-by img { height: 24px; width: auto; aspect-ratio: 270 / 67.25; }
+.ln-tag { margin: 8px 0 0; font-family: var(--g-disp); font-weight: 700; font-size: clamp(22px, 2.6vw, 32px); line-height: 1.15; letter-spacing: .03em; color: #f2ece2; }
+.ln-sub { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: #e0d8ca; }
+
+/* ----- login panel ----- */
+.ln-panel { z-index: 1; margin: 8px auto 0; max-width: 420px; padding: 14px 16px; text-align: left; }
+.ln-panel h2 { margin: 0 0 10px; text-align: center; font-size: 20px; letter-spacing: .16em; color: var(--g-gold); }
+.ln-form { display: flex; flex-direction: column; gap: 10px; }
+.ln-note { margin: 0; font-size: 11px; color: var(--g-dim); }
+.ln-label { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12px; }
+.ln-input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid rgba(138,131,120,.5); border-radius: 3px; background: #0c0a09; color: var(--g-ash); font: inherit; font-size: 16px; }
+.ln-input:focus { outline: 2px solid var(--g-gold); outline-offset: 1px; }
+.ln-error, .ln-msg { margin: 0 0 10px; padding: 6px 8px; font-size: 12px; border-left: 2px solid; background: rgba(200,30,58,.12); overflow-wrap: anywhere; }
+.ln-form .ln-error, .ln-form .ln-msg { margin: 0; }
+.ln-error { color: #ff9aa8; border-color: var(--g-ember); }
+.ln-msg { color: var(--g-gold); border-color: var(--g-gold); }
+.ln-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 14px; border-radius: 3px; cursor: pointer;
+  font-family: var(--g-disp); font-weight: 700; font-size: 18px; letter-spacing: .08em; transition: background .15s; }
+/* two classes on purpose: this file is bundled before index.css, whose preflight [type=button] would clear the fill */
+.ln-page .ln-discord { background-color: #5865F2; border: 1px solid #5865F2; color: #fff; }
+.ln-page .ln-discord:hover { background-color: #4752c4; }
+.ln-page .ln-submit { background-color: var(--g-ember-dim); border: 1px solid var(--g-ember); color: #f2ece2; }
+.ln-page .ln-submit:hover { background-color: #9c1b30; }
+.ln-links { display: flex; flex-direction: column; margin-top: 8px; }
+.ln-links:empty { display: none; }
+.ln-link { background: none; border: 0; padding: 12px 0; cursor: pointer; font: inherit; font-size: 12px; color: var(--g-dim); }
+.ln-link:hover { color: var(--g-gold); }
+.ln-dev { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(232,178,61,.4); }
+.ln-dev button { width: 100%; padding: 4px 10px; border: 1px dashed rgba(232,178,61,.6); border-radius: 3px; background: none; cursor: pointer; font: inherit; font-size: 11px; color: var(--g-gold); }
+.ln-btn:focus-visible, .ln-link:focus-visible, .ln-dev button:focus-visible, .ln-site:focus-visible { outline: 2px solid var(--g-signal); outline-offset: 2px; }
+.ln-site { position: relative; z-index: 1; display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 3px; font-size: 11px; letter-spacing: .1em; color: var(--g-ash); background: rgba(14,11,9,.85); }
+.ln-site:hover { color: var(--g-gold); }
+
+/* ----- desktop: two columns, she stands on the bottom edge ----- */
+@media (min-width: 900px) {
+  .ln-page { padding: 0 32px; }
+  .ln-main { flex: 1; display: grid; grid-template-columns: minmax(0, 580px) minmax(0, 420px); gap: 48px; justify-content: center; max-width: 1100px; }
+  .ln-col { grid-column: 1; grid-row: 1; align-self: center; padding: 16px 0; }
+  .ln-art { grid-column: 2; grid-row: 1; align-self: end; }
+  .ln-fig { height: auto; overflow: visible; }
+  .ln-stack img { height: min(84vh, 780px); }
+  .ln-head, .ln-art:not(:empty) + .ln-col .ln-head { margin-top: 0; padding: 0; z-index: 1; }
+  .ln-head::before { left: -70px; right: -70px; top: -36px; bottom: -36px;
+    background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(14,11,9,.9) 0, rgba(14,11,9,.8) 62%, rgba(14,11,9,0) 100%); }
+  .ln-panel { margin-top: 14px; }
+  .ln-by img { height: 30px; }
+}
